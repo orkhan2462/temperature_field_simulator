@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>2D Temperature Field Visualizer</title>
+  <style>
+    :root{
+      --bg:#0f1220;
+      --panel:#171b2e;
+      --panel2:#1f2540;
+      --text:#e9ecf1;
+      --muted:#aeb7c7;
+      --accent:#65d1ff;
+      --border:#2d3558;
+      --shadow:0 10px 30px rgba(0,0,0,0.35);
+      --good:#39d98a;
+      --warn:#ff6b6b;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:Arial, Helvetica, sans-serif;
+      background:linear-gradient(135deg,#0d1020,#141a2e);
+      color:var(--text);
+      height:100vh;
+      overflow:hidden;
+    }
+    .app{
+      display:flex;
+      height:100vh;
+      width:100vw;
+    }
+    .panel{
+      width:360px;
+      min-width:360px;
+      max-width:360px;
+      background:var(--panel);
+      border-right:1px solid var(--border);
+      box-shadow:var(--shadow);
+      overflow-y:auto;
+      padding:16px;
+    }
+    .panel h1{
+      margin:0 0 12px 0;
+      font-size:20px;
+    }
+    .panel .group{
+      background:var(--panel2);
+      border:1px solid var(--border);
+      border-radius:12px;
+      padding:12px;
+      margin-bottom:12px;
+    }
+    .panel label{
+      display:block;
+      font-size:13px;
+      color:var(--muted);
+      margin:8px 0 6px;
+    }
+    .panel select, .panel input[type="range"]{
+      width:100%;
+    }
+    .panel select{
+      padding:8px;
+      border-radius:8px;
+      border:1px solid var(--border);
+      background:#0f1324;
+      color:var(--text);
+      outline:none;
+    }
+    .row{
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+    .row > *{flex:1}
+    .checks{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:8px;
+      margin-top:8px;
+    }
+    .checks label{
+      margin:0;
+      display:flex;
+      align-items:center;
+      gap:8px;
+      color:var(--text);
+      font-size:13px;
+    }
+    button{
+      width:100%;
+      padding:10px 12px;
+      border:none;
+      border-radius:10px;
+      background:var(--accent);
+      color:#00101a;
+      font-weight:700;
+      cursor:pointer;
+      margin-top:8px;
+    }
+    button.secondary{
+      background:#34405f;
+      color:var(--text);
+    }
+    .canvas-wrap{
+      flex:1;
+      position:relative;
+      overflow:hidden;
+    }
+    canvas{
+      width:100%;
+      height:100%;
+      display:block;
+      background:#081018;
+    }
+    .hud{
+      position:absolute;
+      top:12px;
+      right:12px;
+      background:rgba(10,15,25,0.75);
+      border:1px solid rgba(255,255,255,0.08);
+      border-radius:10px;
+      padding:10px 12px;
+      font-size:13px;
+      color:var(--text);
+      pointer-events:none;
+      min-width:180px;
+    }
+    .eq{
+      font-size:12px;
+      line-height:1.45;
+      color:var(--muted);
+      margin-top:8px;
+      word-break:break-word;
+    }
+    .small{
+      font-size:12px;
+      color:var(--muted);
+      line-height:1.4;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="panel">
+    <h1>Temperature Field Controls</h1>
+
+    <div class="group">
+      <label for="fieldType">Temperature field</label>
+      <select id="fieldType">
+        <option value="steady1">1) Steady: T = 0.5 + 0.45 e^(-(xÂ²+yÂ²)/18) + 0.14 sin(0.7x) cos(0.7y)</option>
+        <option value="steady2">2) Steady: T = 0.55 + 0.35 cos(0.35x) cos(0.35y)</option>
+        <option value="steady3">3) Steady: T = 0.5 + 0.4 e^(-((x-3)Â²+(y+2)Â²)/12)</option>
+        <option value="unsteady1">4) Unsteady: T = 0.5 + 0.45 e^(-(xÂ²+yÂ²)/20) + 0.18 sin(0.8x+t) cos(0.6y-0.7t)</option>
+        <option value="unsteady2">5) Unsteady: T = 0.5 + 0.3 sin(x+0.8t) cos(y-0.5t)</option>
+        <option value="unsteady3">6) Unsteady: T = 0.5 + 0.35 e^(-((x-2sin t)Â²+(y-2cos t)Â²)/10)</option>
+      </select>
+
+      <div class="checks">
+        <label><input type="checkbox" id="showField" checked> Filled map</label>
+        <label><input type="checkbox" id="showContours" checked> Contours</label>
+        <label><input type="checkbox" id="showColorbar" checked> Colorbar</label>
+        <label><input type="checkbox" id="showGrid" checked> Grid</label>
+      </div>
+    </div>
+
+    <div class="group">
+      <label for="timeOn">Time dependence</label>
+      <div class="checks" style="grid-template-columns:1fr 1fr;">
+        <label><input type="checkbox" id="timeOn" checked> Animate time</label>
+        <label><input type="checkbox" id="loopTime" checked> Loop time</label>
+      </div>
+
+      <label for="simTime">Simulation time</label>
+      <input type="range" id="simTime" min="0" max="30" step="0.01" value="0">
+
+      <label for="speed">Animation speed</label>
+      <input type="range" id="speed" min="0" max="3" step="0.01" value="1">
+
+      <div class="row">
+        <button id="runBtn">Run</button>
+        <button id="toggleBtn" class="secondary">Pause</button>
+        <button id="resetBtn" class="secondary">Reset</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <label for="gridN">Contour resolution</label>
+      <input type="range" id="gridN" min="40" max="140" step="1" value="90">
+
+      <label for="levelsN">Contour levels</label>
+      <input type="range" id="levelsN" min="6" max="20" step="1" value="12">
+
+      <label for="domainSize">Domain size</label>
+      <input type="range" id="domainSize" min="8" max="20" step="1" value="15">
+    </div>
+
+    <div class="group">
+      <div class="small">
+        The temperature field is evaluated on a 2D grid, then drawn as a filled contour map with contour lines overlaid.
+      </div>
+      <div class="eq" id="equationBox">
+        T(x,y,t) = 0.5 + 0.45 e^(-(x^2+y^2)/20) + 0.18 sin(0.8x+t) cos(0.6y-0.7t)
+      </div>
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="canvas"></canvas>
+    <div class="hud" id="hud">t = 0.00</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+const equationBox = document.getElementById('equationBox');
+
+const ui = {
+  fieldType: document.getElementById('fieldType'),
+  showField: document.getElementById('showField'),
+  showContours: document.getElementById('showContours'),
+  showColorbar: document.getElementById('showColorbar'),
+  showGrid: document.getElementById('showGrid'),
+  timeOn: document.getElementById('timeOn'),
+  loopTime: document.getElementById('loopTime'),
+  simTime: document.getElementById('simTime'),
+  speed: document.getElementById('speed'),
+  runBtn: document.getElementById('runBtn'),
+  toggleBtn: document.getElementById('toggleBtn'),
+  resetBtn: document.getElementById('resetBtn'),
+  gridN: document.getElementById('gridN'),
+  levelsN: document.getElementById('levelsN'),
+  domainSize: document.getElementById('domainSize')
+};
+
+let W=0,H=0,dpr=1;
+let running=false;
+let t=0;
+let lastStamp=performance.now();
+
+function resize(){
+  dpr = Math.max(1, window.devicePixelRatio || 1);
+  W = canvas.clientWidth;
+  H = canvas.clientHeight;
+  canvas.width = Math.floor(W * dpr);
+  canvas.height = Math.floor(H * dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function domain(){
+  return parseFloat(ui.domainSize.value);
+}
+
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+function toScreen(x,y){
+  const s = Math.min(W,H) / (2*domain()) * 0.92;
+  return {x: W/2 + x*s, y: H/2 - y*s, s};
+}
+function toWorld(px,py){
+  const s = Math.min(W,H) / (2*domain()) * 0.92;
+  return {x: (px - W/2)/s, y: -(py - H/2)/s};
+}
+
+function tempAt(x,y,time){
+  const type = ui.fieldType.value;
+  switch(type){
+    case 'steady1':
+      return 0.5 + 0.45*Math.exp(-(x*x+y*y)/18) + 0.14*Math.sin(0.7*x)*Math.cos(0.7*y);
+    case 'steady2':
+      return 0.55 + 0.35*Math.cos(0.35*x)*Math.cos(0.35*y);
+    case 'steady3':
+      return 0.5 + 0.4*Math.exp(-(((x-3)*(x-3))+((y+2)*(y+2)))/12);
+    case 'unsteady1':
+      return 0.5 + 0.45*Math.exp(-(x*x+y*y)/20) + 0.18*Math.sin(0.8*x + time)*Math.cos(0.6*y - 0.7*time);
+    case 'unsteady2':
+      return 0.5 + 0.3*Math.sin(x + 0.8*time)*Math.cos(y - 0.5*time);
+    case 'unsteady3': {
+      const cx = 2*Math.sin(time);
+      const cy = 2*Math.cos(time);
+      return 0.5 + 0.35*Math.exp(-(((x-cx)*(x-cx))+((y-cy)*(y-cy)))/10);
+    }
+  }
+  return 0.5;
+}
+
+function equationText(){
+  const t = ui.fieldType.value;
+  if(t === 'steady1') return 'T(x,y) = 0.5 + 0.45 e^(-(x^2+y^2)/18) + 0.14 sin(0.7x) cos(0.7y)';
+  if(t === 'steady2') return 'T(x,y) = 0.55 + 0.35 cos(0.35x) cos(0.35y)';
+  if(t === 'steady3') return 'T(x,y) = 0.5 + 0.4 e^{-((x-3)^2+(y+2)^2)/12}';
+  if(t === 'unsteady1') return 'T(x,y,t) = 0.5 + 0.45 e^(-(x^2+y^2)/20) + 0.18 sin(0.8x+t) cos(0.6y-0.7t)';
+  if(t === 'unsteady2') return 'T(x,y,t) = 0.5 + 0.3 sin(x+0.8t) cos(y-0.5t)';
+  return 'T(x,y,t) = 0.5 + 0.35 e^{-((x-2sin t)^2+(y-2cos t)^2)/10}';
+}
+
+function colorMap(v){
+  const x = clamp(v, 0, 1);
+  const stops = [
+    [0,   [20, 30, 120]],
+    [0.25,[0, 110, 220]],
+    [0.5, [0, 190, 180]],
+    [0.75,[255, 190, 60]],
+    [1,   [240, 60, 40]]
+  ];
+  for(let i=0;i<stops.length-1;i++){
+    const a = stops[i], b = stops[i+1];
+    if(x >= a[0] && x <= b[0]){
+      const u = (x - a[0]) / (b[0] - a[0]);
+      const c = [
+        Math.round(a[1][0] + u*(b[1][0]-a[1][0])),
+        Math.round(a[1][1] + u*(b[1][1]-a[1][1])),
+        Math.round(a[1][2] + u*(b[1][2]-a[1][2]))
+      ];
+      return `rgb(${c[0]},${c[1]},${c[2]})`;
+    }
+  }
+  return 'rgb(240,60,40)';
+}
+
+function drawAxes(){
+  const z = toScreen(0,0);
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0,z.y); ctx.lineTo(W,z.y);
+  ctx.moveTo(z.x,0); ctx.lineTo(z.x,H);
+  ctx.stroke();
+}
+
+function drawGridLines(){
+  if(!ui.showGrid.checked) return;
+  const d = domain();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1;
+  for(let i=-Math.floor(d); i<=Math.floor(d); i+=2){
+    const a = toScreen(i,-d);
+    const b = toScreen(i,d);
+    ctx.beginPath();
+    ctx.moveTo(a.x,a.y);
+    ctx.lineTo(b.x,b.y);
+    ctx.stroke();
+  }
+  for(let j=-Math.floor(d); j<=Math.floor(d); j+=2){
+    const a = toScreen(-d,j);
+    const b = toScreen(d,j);
+    ctx.beginPath();
+    ctx.moveTo(a.x,a.y);
+    ctx.lineTo(b.x,b.y);
+    ctx.stroke();
+  }
+}
+
+function renderField(time){
+  const N = parseInt(ui.gridN.value,10);
+  const levelsN = parseInt(ui.levelsN.value,10);
+  const d = domain();
+
+  const xs = [];
+  const ys = [];
+  const zs = [];
+  let zMin = Infinity, zMax = -Infinity;
+
+  for(let j=0;j<N;j++){
+    const y = -d + (2*d)*j/(N-1);
+    ys.push(y);
+    const row = [];
+    for(let i=0;i<N;i++){
+      const x = -d + (2*d)*i/(N-1);
+      if(j===0) xs.push(x);
+      const z = tempAt(x,y,time);
+      row.push(z);
+      zMin = Math.min(zMin, z);
+      zMax = Math.max(zMax, z);
+    }
+    zs.push(row);
+  }
+
+  const levels = [];
+  for(let i=0;i<levelsN;i++){
+    levels.push(zMin + (zMax-zMin)*i/(levelsN-1));
+  }
+
+  const pxStepX = W/(N-1);
+  const pxStepY = H/(N-1);
+
+  if(ui.showField.checked){
+    for(let j=0;j<N-1;j++){
+      for(let i=0;i<N-1;i++){
+        const z = (zs[j][i] + zs[j][i+1] + zs[j+1][i] + zs[j+1][i+1]) / 4;
+        const norm = (z - zMin) / (zMax - zMin + 1e-9);
+        const p1 = toScreen(xs[i], ys[j]);
+        const p2 = toScreen(xs[i+1], ys[j+1]);
+        ctx.fillStyle = colorMap(norm);
+        ctx.fillRect(p1.x, p2.y, p2.x - p1.x, p1.y - p2.y);
+      }
+    }
+  }
+
+  drawAxes();
+  drawGridLines();
+
+  if(ui.showContours.checked){
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.2;
+    for(const level of levels){
+      for(let j=0;j<N-1;j++){
+        for(let i=0;i<N-1;i++){
+          const z00 = zs[j][i], z10 = zs[j][i+1], z11 = zs[j+1][i+1], z01 = zs[j+1][i];
+          const x0 = xs[i], x1 = xs[i+1], y0 = ys[j], y1 = ys[j+1];
+          const pts = [];
+          function interp(a,b,pa,pb){
+            if((a < level && b < level) || (a > level && b > level) || a === b) return null;
+            const u = (level - a) / (b - a);
+            return {x: pa.x + u*(pb.x-pa.x), y: pa.y + u*(pb.y-pa.y)};
+          }
+          const p00 = toScreen(x0,y0), p10 = toScreen(x1,y0), p11 = toScreen(x1,y1), p01 = toScreen(x0,y1);
+          const e1 = interp(z00,z10,p00,p10);
+          const e2 = interp(z10,z11,p10,p11);
+          const e3 = interp(z11,z01,p11,p01);
+          const e4 = interp(z01,z00,p01,p00);
+          if(e1) pts.push(e1);
+          if(e2) pts.push(e2);
+          if(e3) pts.push(e3);
+          if(e4) pts.push(e4);
+          if(pts.length === 2){
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            ctx.lineTo(pts[1].x, pts[1].y);
+            ctx.stroke();
+          } else if(pts.length === 4){
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            ctx.lineTo(pts[1].x, pts[1].y);
+            ctx.moveTo(pts[2].x, pts[2].y);
+            ctx.lineTo(pts[3].x, pts[3].y);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+  }
+
+  if(ui.showColorbar.checked){
+    const x0 = W - 70;
+    const y0 = 20;
+    const w = 16;
+    const h = 220;
+    for(let i=0;i<h;i++){
+      const norm = 1 - i/(h-1);
+      ctx.fillStyle = colorMap(norm);
+      ctx.fillRect(x0, y0 + i, w, 1);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.strokeRect(x0, y0, w, h);
+    ctx.fillStyle = '#e9ecf1';
+    ctx.font = '12px Arial';
+    ctx.fillText(zMax.toFixed(2), x0 + 22, y0 + 10);
+    ctx.fillText(((zMax+zMin)/2).toFixed(2), x0 + 22, y0 + h/2 + 4);
+    ctx.fillText(zMin.toFixed(2), x0 + 22, y0 + h);
+  }
+}
+
+function render(time){
+  ctx.clearRect(0,0,W,H);
+  renderField(time);
+}
+
+function step(stamp){
+  const dtReal = (stamp - lastStamp)/1000;
+  lastStamp = stamp;
+
+  if(running){
+    if(ui.timeOn.checked){
+      t += dtReal * parseFloat(ui.speed.value) * 1.2;
+      const maxT = parseFloat(ui.simTime.max);
+      if(ui.loopTime.checked){
+        if(t > maxT) t = 0;
+      } else {
+        t = clamp(t, 0, maxT);
+      }
+      ui.simTime.value = t.toFixed(2);
+    } else {
+      t = parseFloat(ui.simTime.value);
+    }
+  } else {
+    t = parseFloat(ui.simTime.value);
+  }
+
+  equationBox.textContent = equationText();
+  render(t);
+  hud.textContent = `t = ${t.toFixed(2)}`;
+  requestAnimationFrame(step);
+}
+
+ui.runBtn.addEventListener('click', () => {
+  running = true;
+  ui.runBtn.textContent = 'Running';
+  ui.toggleBtn.textContent = 'Pause';
+});
+
+ui.toggleBtn.addEventListener('click', () => {
+  running = !running;
+  ui.toggleBtn.textContent = running ? 'Pause' : 'Play';
+  if(!running) ui.runBtn.textContent = 'Run';
+});
+
+ui.resetBtn.addEventListener('click', () => {
+  running = false;
+  t = 0;
+  ui.simTime.value = 0;
+  ui.runBtn.textContent = 'Run';
+  ui.toggleBtn.textContent = 'Pause';
+});
+
+document.querySelectorAll('input, select').forEach(el => {
+  el.addEventListener('input', () => {
+    if(el === ui.simTime && !ui.timeOn.checked){
+      t = parseFloat(ui.simTime.value);
+    }
+  });
+});
+
+requestAnimationFrame(step);
+</script>
+</body>
+</html>
